@@ -1,3 +1,5 @@
+Music by durkheim, instagram @durkheim831
+
 # North Pole Run
 
 North Pole Run is a two-stage side-scrolling platform game. Help Santa cross the icy route, collect gifts, fight tax-themed enemies, and reach the chimney at the end of each stage.
@@ -41,5 +43,14 @@ There is no level-select menu or secret level-switch key. A new game starts at S
 - Alvin
 - Arnav Palani
 - Israel Tellez
+
+
+
+Arnav worked on all of the art of the game and a lot of the sound effects. He added the particle effets. and made the first level.
+
+
+Alvin laid a lot of the ground work for the map and made the character and bullet classes
+
+Israel polished the game and made the second the level. made the second blaster. contributed to the game music.
 
 Existing team notes credit Arnav with the game art, many of the sound effects, and gameplay polish, and credit Alvin with groundwork for the map. Per request, this README does not assign individual students to Stage 1 or Stage 2; the team should add those attributions if required for submission.
