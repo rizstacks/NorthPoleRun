@@ -14,10 +14,12 @@ const ENEMY_TYPES = {
 };
 const GOTH = "Georgia, 'Times New Roman', serif";
 const SHOOT_COOLDOWN = 220;
+// Israel: the second-stage weapon fires more often after it is unlocked.
 const UNLOCKED_SHOOT_COOLDOWN = 90;
 const BULLET_SPEED = 720;
 
 // [startX, endX] gaps between ground segments are pits. [centerX, topY, width] platforms.
+// Israel: stage-specific layouts and difficulty settings added for the two-stage game.
 const LEVELS = {
     1: {
         title: 'Stage 1: The Frozen Trail',
@@ -63,17 +65,20 @@ const LEVELS = {
 
 export class Start extends Phaser.Scene {
 
+    // Israel: parameterized the shared scene so it can run as either Stage 1 or Stage 2.
     constructor(key = 'Start', stage = 1) {
         super(key);
         this.stage = stage;
     }
 
     init(data = {}) {
+        // Israel: carry lives and gifts between stages and preserve weapon state if supplied.
         this.livesOnStart = data.lives ?? MAX_LIVES;
         this.giftsOnStart = data.gifts ?? 0;
         this.weaponUnlockedOnStart = Boolean(data.weaponUnlocked);
     }
 
+    // Arnav (from his ZIP, integrated by Israel): original playable-scene asset loading.
     preload() {
         this.load.image('santa', 'assets/santa.png');
         // the GIFs were converted to 4-frame spritesheets (Phaser can't play GIFs)
@@ -84,6 +89,7 @@ export class Start extends Phaser.Scene {
         this.load.audio('bgMusic', 'assets/Untitled.m4a');
     }
 
+    // Arnav (from his ZIP, integrated by Israel): draws the game's reusable textures in code.
     // ---------- generated textures (no extra art files needed) ----------
     makeTextures() {
         const g = this.make.graphics({ x: 0, y: 0, add: false });
@@ -135,6 +141,7 @@ export class Start extends Phaser.Scene {
         g.destroy();
     }
 
+    // Arnav (from his ZIP, integrated by Israel): creates the layered night-sky artwork.
     // sky, skyline, moon, fog, vignette, glow -- all painted with canvas so no art files are needed
     makeAtmosphere() {
         const mk = (key, w, h, fn) => {
@@ -204,6 +211,7 @@ export class Start extends Phaser.Scene {
     }
 
     create() {
+        // Israel: initialize the selected stage and carry over its starting progress.
         this.level = LEVELS[this.stage];
         this.makeTextures();
         this.makeAtmosphere();
@@ -225,7 +233,7 @@ export class Start extends Phaser.Scene {
         this.invulnUntil = 0;
         this.safe = { x: 150, y: GROUND_Y - 100 };
 
-        // Keep the game playable while the optional music file is missing.
+        // Israel: guard optional music loading and stop it cleanly when this scene shuts down.
         if (this.cache.audio.exists('bgMusic')) {
             this.bgMusic = this.sound.add('bgMusic', {
                 loop: true,
@@ -287,6 +295,7 @@ export class Start extends Phaser.Scene {
         const coinSpots = [];
         this.level.platforms.forEach(([x, y]) => { coinSpots.push([x - 24, y - 34], [x + 24, y - 34]); });
         this.level.groundCoins.forEach(x => coinSpots.push([x, GROUND_Y - 36]));
+        // Israel: place the special Stage 2 gift separately so it can unlock the weapon.
         const specialGift = this.level.specialGift;
         const regularCoinSpots = coinSpots.filter(([x, y]) => !specialGift || Math.hypot(x - specialGift[0], y - specialGift[1]) > 44);
         regularCoinSpots.forEach(([x, y]) => {
@@ -309,6 +318,7 @@ export class Start extends Phaser.Scene {
         this.player.hp = this.player.maxHp;
         this.player.damage = SANTA_STATS.damage;
 
+        // Israel: create the special upgrade gift only while the weapon is still locked.
         if (specialGift && !this.weaponUnlocked) {
             this.specialGift = this.physics.add.staticSprite(specialGift[0], specialGift[1], 'gift');
             this.tweens.add({ targets: this.specialGift, scale: { from: 0.9, to: 1.1 }, duration: 520, yoyo: true, repeat: -1 });
@@ -322,6 +332,7 @@ export class Start extends Phaser.Scene {
         this.physics.add.collider(this.player, this.solids);
         this.physics.add.collider(this.player, this.oneWays);
         this.physics.add.overlap(this.player, this.coins, (p, coin) => this.collect(coin));
+        // Israel: collecting the special gift triggers the weapon unlock flow.
         if (this.specialGift?.active) this.physics.add.overlap(this.player, this.specialGift, () => this.unlockWeapon());
         this.physics.add.overlap(this.player, this.goal, () => this.reachGoal());
 
@@ -364,6 +375,7 @@ export class Start extends Phaser.Scene {
             .setOrigin(1, 0).setScrollFactor(0).setDepth(100);
         this.updateHud();
 
+        // Israel: show the stage name briefly when each stage begins.
         this.stageTitle = this.add.text(640, 150, this.level.title, { fontFamily: GOTH, fontSize: '38px', fill: '#e2dcf0', stroke: '#000', strokeThickness: 5 })
             .setOrigin(0.5).setScrollFactor(0).setDepth(100).setAlpha(0.95);
         this.time.delayedCall(2200, () => this.tweens.add({ targets: this.stageTitle, alpha: 0, duration: 700 }));
@@ -377,6 +389,7 @@ export class Start extends Phaser.Scene {
         this.shootKey = kb.addKey(K.SPACE);
     }
 
+    // Arnav (from his ZIP, integrated by Israel): original health, lives, gifts, and kills HUD.
     updateHud() {
         this.coinText.setText(`Gifts: ${this.coinsCollected} / ${this.totalCoins}   Defeated: ${this.kills}`);
         this.livesText.setText(`Lives: ${this.lives}`);
@@ -388,11 +401,14 @@ export class Start extends Phaser.Scene {
         this.hpText.setText(`HP ${Math.max(0, Math.ceil(p.hp))} / ${p.maxHp}`);
     }
 
+    // Arnav (from his ZIP, integrated by Israel): original shooting and enemy combat logic;
+    // Israel added the Triple Blaster spread and stage-based enemy scaling below.
     // ---------- shooting ----------
     shoot() {
         const body = this.player.body;
         const x = body.center.x + this.facing * 40;
         const y = body.center.y - 15;
+        // Israel: use the unlocked Triple Blaster's three-bolt spread.
         const spread = this.weaponUnlocked ? [-0.24, 0, 0.24] : [0];
         spread.forEach(angle => {
             const b = this.bullets.create(x, y, 'bolt');
@@ -431,6 +447,7 @@ export class Start extends Phaser.Scene {
         }
     }
 
+    // Arnav (from his ZIP, integrated by Israel): enemy spawning and behavior, adapted for stages.
     // ---------- the hoard ----------
     spawnEnemy(forcedX) {
         if (this.finished || this.dying || this.enemies.countActive() >= this.level.maxEnemies) return;
@@ -452,6 +469,7 @@ export class Start extends Phaser.Scene {
         e.baseTint = st.tint;
         e.facing = 1;
         e.type = type;
+        // Israel: scale enemy stats to match the selected stage's difficulty.
         e.hp = e.maxHp = Math.round(st.hp * this.level.enemyMultiplier);
         e.damage = Math.round(st.damage * this.level.enemyMultiplier);
         e.speed = st.speed * this.level.enemyMultiplier * Phaser.Math.FloatBetween(0.85, 1.15);
@@ -527,6 +545,7 @@ export class Start extends Phaser.Scene {
         this.updateHud();
     }
 
+    // Israel: collect the Stage 2 upgrade, then pause play and show its instructions.
     unlockWeapon() {
         if (this.weaponUnlocked || !this.specialGift?.active) return;
         const x = this.specialGift.x;
@@ -548,6 +567,7 @@ export class Start extends Phaser.Scene {
         this.player.body.setAllowGravity(false);
         this.sparkle.explode(40, this.goal.x, this.goal.y - 70);
         this.cameras.main.fadeOut(700);
+        // Israel: pass progress into Stage 2, then show the win screen after Stage 2.
         this.time.delayedCall(750, () => {
             if (this.stage === 1) {
                 this.scene.start('Level2', { lives: this.lives, gifts: this.coinsCollected });
@@ -605,6 +625,7 @@ export class Start extends Phaser.Scene {
         if (time > this.hurtUntil) body.setVelocityX(Phaser.Math.Linear(body.velocity.x, dir * this.level.speed, grounded ? 0.35 : 0.2));
 
         // shooting (hold space)
+        // Israel: apply the faster firing rate only after unlocking the weapon.
         const shootCooldown = this.weaponUnlocked ? UNLOCKED_SHOOT_COOLDOWN : SHOOT_COOLDOWN;
         if (this.shootKey.isDown && time > this.lastShot + shootCooldown) {
             this.shoot();
@@ -677,6 +698,7 @@ export class Start extends Phaser.Scene {
 }
 
 export class Level2 extends Start {
+    // Israel: reuse Start's gameplay code with Stage 2 settings and its own scene key.
     constructor() {
         super('Level2', 2);
     }

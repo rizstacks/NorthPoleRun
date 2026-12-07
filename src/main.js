@@ -1,8 +1,12 @@
+// Israel: original Phaser entry point and game configuration.
 import { Start, Level2 } from './scenes/Start.js';
+// Arnav's ZIP integration: these end-game scenes came with the playable game.
 import { GameOver } from './scenes/GameOver.js';
 import { Win } from './scenes/Win.js';
+// Israel: added the two-stage scene and weapon-unlock overlay.
 import { WeaponUnlock } from './scenes/WeaponUnlock.js';
 
+// Israel: added Level2 and WeaponUnlock to the scene list when expanding the game.
 const config = {
     type: Phaser.AUTO,
     title: 'North Pole Run',

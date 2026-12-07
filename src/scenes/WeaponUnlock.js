@@ -1,5 +1,6 @@
 const GOTH = "Georgia, 'Times New Roman', serif";
 
+// Israel: overlay scene that explains the Triple Blaster upgrade and resumes Stage 2.
 export class WeaponUnlock extends Phaser.Scene {
     constructor() {
         super('WeaponUnlock');

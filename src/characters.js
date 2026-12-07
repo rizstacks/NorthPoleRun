@@ -1,4 +1,4 @@
-
+// Alvin: character models and stats, added in his commit; Israel later renamed the file.
 const SANTA_STATS = { hp: 100, damage: 15 };  
 
 const ENEMY_TYPES = {
