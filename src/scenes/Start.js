@@ -50,12 +50,12 @@ const LEVELS = {
     },
     // ===== STAGE 3: THE KEY LEVEL =====
     // Santa has to collect all 3 keys to open the door at the end of the map.
-    // The map file (assets/3keylevel_game.tmj) is made from 3keylevel.tmj by tools/prepare_3key_map.py.
+    // This loads the map straight from Tiled. The game fixes its layers when the level starts.
     3: {
         title: 'Stage 3: The Key Vault',
         tilemap: {
             key: 'keyLevel',                       // the name Phaser uses for this map
-            file: 'assets/3keylevel_game.tmj',     // the map file to load
+            file: 'assets/3keylevel.tmj',          // the map file to load (straight from Tiled)
             // Stages 1 and 2 share one tileset. This map brings its own two tilesets,
             // so we list them here. "name" must match the tileset name inside the map file.
             tilesets: [
@@ -226,6 +226,27 @@ export class Start extends Phaser.Scene {
         if (!cfg.tilesets) {
             const raw = this.cache.tilemap.get(key).data;
             raw.tilesets = raw.tilesets.map(ts => (ts.source ? { ...TILESET_INFO, firstgid: ts.firstgid } : ts));
+        }
+
+        // Stage 3 only: our map has sky, ground and spikes all on one layer, and the game
+        // treats every layer as solid. So we split it into 3 layers here:
+        //   bg_sky      = sky (Santa walks through it)
+        //   ground      = platforms and dirt (solid)
+        //   deco_spikes = spikes (Santa falls past them)
+        if (cfg.tilesets) {
+            const FIRST_PACKED = 45, SPIKE = 113;   // tile numbers: sky is below 45, spikes are 113
+            const raw = this.cache.tilemap.get(key).data;
+            const layers = [];
+            raw.layers.forEach(l => {
+                if (l.type !== 'tilelayer') { layers.push(l); return; }
+                const part = (name, keep) => ({ ...l, name: `${name}_${l.name}`, data: l.data.map(g => (keep(g) ? g : 0)) });
+                layers.push(
+                    part('bg_sky', g => g > 0 && g < FIRST_PACKED),
+                    part('ground', g => g >= FIRST_PACKED && g !== SPIKE),
+                    part('deco_spikes', g => g === SPIKE),
+                );
+            });
+            raw.layers = layers;
         }
 
         const map = this.make.tilemap({ key });
