@@ -25,6 +25,8 @@ The camera smoothly follows Santa through each level and looks ahead in the dire
 
 **Stage 2: Israel Map** uses `assets/israelMap.tmj`. Its special gift appears near the start of the stage. Collect it to pause the game and unlock the Triple Blaster. After resuming, holding Space fires a faster spread of three bolts; each bolt deals the blaster's normal damage.
 
+**Stage 3: Alvin Map** uses `assets/3keylevel.tmj`. Santa needs to collect three keys spread through the map in order to unlock the padlocked door. 
+
 ## Selecting a level
 
 There is no level-select menu or secret level-switch key. A new game starts at Stage 1, and reaching its chimney starts Stage 2. Reaching Stage 2's chimney completes the game. Press R on the win or game-over screen to start again from Stage 1.
@@ -49,8 +51,8 @@ There is no level-select menu or secret level-switch key. A new game starts at S
 Arnav worked on all of the art of the game and a lot of the sound effects. He added the particle effets. and made the first level.
 
 
-Alvin laid a lot of the ground work for the map and made the character and bullet classes
+Alvin laid a lot of the ground work for the map and made the character and bullet classes. Made the level with the 3 keys.
 
 Israel polished the game and made the second the level. made the second blaster. contributed to the game music.
 
-Existing team notes credit Arnav with the game art, many of the sound effects, and gameplay polish, and credit Alvin with groundwork for the map. Per request, this README does not assign individual students to Stage 1 or Stage 2; the team should add those attributions if required for submission.
+Existing team notes credit Arnav with the game art, many of the sound effects, and gameplay polish, and credit Alvin with groundwork for the map. 
