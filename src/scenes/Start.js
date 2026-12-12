@@ -48,6 +48,35 @@ const LEVELS = {
         specialGift: true,
         welcomeEnemies: [600, 850, 1250, 1900, 2700, 3200],
     },
+    // ===== STAGE 3: THE KEY LEVEL =====
+    // Santa has to collect all 3 keys to open the door at the end of the map.
+    // The map file (assets/3keylevel_game.tmj) is made from 3keylevel.tmj by tools/prepare_3key_map.py.
+    3: {
+        title: 'Stage 3: The Key Vault',
+        tilemap: {
+            key: 'keyLevel',                       // the name Phaser uses for this map
+            file: 'assets/3keylevel_game.tmj',     // the map file to load
+            // Stages 1 and 2 share one tileset. This map brings its own two tilesets,
+            // so we list them here. "name" must match the tileset name inside the map file.
+            tilesets: [
+                { name: 'background', key: 'tilesBg', image: 'assets/tilemap-backgrounds.png', tw: 18, th: 18, margin: 0, spacing: 0 },
+                { name: 'tileset-tiles', key: 'tilesPacked', image: 'assets/tilemap_packed.png', tw: 18, th: 18, margin: 0, spacing: 0 },
+            ],
+            // The same tile image again, but cut into 18x18 pieces so we can draw single tiles
+            // on their own: the key, the door and the padlock.
+            frames: 'assets/tilemap_packed.png',
+        },
+        // --- difficulty settings: change these to make the level easier or harder ---
+        speed: 305,                 // how fast Santa runs
+        jumpV: -650,                // how high Santa jumps (more negative = higher)
+        maxEnemies: 24,             // most enemies alive at once
+        spawnDelay: 900,            // milliseconds between new enemies (smaller = more enemies)
+        enemyMultiplier: 1.4,       // enemy health, damage and speed (1 = same as Stage 1)
+        // --- key level settings ---
+        keysRequired: 3,            // how many keys Santa needs to open the door
+        skyColor: 0xdff6f5,         // pale blue shown behind the map's sky tiles (hides thin gaps between them)
+        welcomeEnemies: [700, 1100, 1450, 1900, 2400, 2900],   // x positions where enemies wait when the level starts
+    },
 };
 
 export class Start extends Phaser.Scene {
@@ -77,7 +106,11 @@ export class Start extends Phaser.Scene {
         const tm = LEVELS[this.stage].tilemap;
         if (tm) {
             this.load.tilemapTiledJSON(tm.key, tm.file);
-            this.load.image('tilemapTiles', 'assets/tilemap.png');
+            // Stage 3 lists its own tilesets; Stages 1 and 2 use the shared tilemap.png
+            if (tm.tilesets) tm.tilesets.forEach(t => this.load.image(t.key, t.image));
+            else this.load.image('tilemapTiles', 'assets/tilemap.png');
+            // single tiles (key, door, padlock) are loaded as 18x18 pieces called 'tileFrames'
+            if (tm.frames) this.load.spritesheet('tileFrames', tm.frames, { frameWidth: 18, frameHeight: 18 });
         }
     }
 
@@ -185,20 +218,30 @@ export class Start extends Phaser.Scene {
         });
     }
     buildTiledLevel() {
-        const key = this.level.tilemap.key;
+        const cfg = this.level.tilemap;
+        const key = cfg.key;
 
-        const raw = this.cache.tilemap.get(key).data;
-        raw.tilesets = raw.tilesets.map(ts => (ts.source ? { ...TILESET_INFO, firstgid: ts.firstgid } : ts));
+        // Stages 1 and 2: their maps point at a shared tileset file, so we swap in TILESET_INFO (top of this file).
+        // Stage 3: the map already has its tilesets built in (listed in LEVELS[3]), so nothing needs swapping.
+        if (!cfg.tilesets) {
+            const raw = this.cache.tilemap.get(key).data;
+            raw.tilesets = raw.tilesets.map(ts => (ts.source ? { ...TILESET_INFO, firstgid: ts.firstgid } : ts));
+        }
 
         const map = this.make.tilemap({ key });
-        const tileset = map.addTilesetImage(TILESET_INFO.name, 'tilemapTiles', TILESET_INFO.tilewidth, TILESET_INFO.tileheight, TILESET_INFO.margin, TILESET_INFO.spacing);
+        const tileset = cfg.tilesets
+            ? cfg.tilesets.map(t => map.addTilesetImage(t.name, t.key, t.tw, t.th, t.margin, t.spacing))
+            : map.addTilesetImage(TILESET_INFO.name, 'tilemapTiles', TILESET_INFO.tilewidth, TILESET_INFO.tileheight, TILESET_INFO.margin, TILESET_INFO.spacing);
         const W = map.width, H = map.height;
         const offsetY = 720 - H * TILE_SIZE;
 
         const grid = Array.from({ length: H }, () => new Array(W).fill(0));
         map.layers.forEach((layerData, i) => {
-            map.createLayer(i, tileset, 0, offsetY).setScale(TILE_SCALE).setDepth(0);
-            if (/^(deco|bg|back)/i.test(layerData.name)) return;
+            // A layer named deco..., bg... or back... is just scenery: it is drawn behind everything
+            // and Santa walks right through it. Every other layer counts as solid ground.
+            const decoOnly = /^(deco|bg|back)/i.test(layerData.name);
+            map.createLayer(i, tileset, 0, offsetY).setScale(TILE_SCALE).setDepth(decoOnly ? -30 : 0);
+            if (decoOnly) return;
             layerData.data.forEach((row, r) => row.forEach((t, c) => { if (t.index > 0) grid[r][c] = t.index; }));
         });
 
@@ -267,9 +310,24 @@ export class Start extends Phaser.Scene {
         }
 
         const markers = {};
+        const keyMarkers = [];
         (map.objects || []).forEach(layer => layer.objects.forEach(o => {
-            if (o.name) markers[o.name.toLowerCase()] = { x: o.x * TILE_SCALE, y: offsetY + o.y * TILE_SCALE };
+            if (!o.name) return;
+            const name = o.name.toLowerCase();
+            // Remember where each named object from the map sits (spawn point, keys, door, lock...).
+            // Note: Tiled stores picture objects (the ones with a gid) by their BOTTOM-left corner,
+            // but simple point objects by the point itself. "tile: true" remembers which kind it is.
+            const m ={ x: o.x * TILE_SCALE, y: offsetY + o.y * TILE_SCALE, tile: o.gid !== undefined, w: (o.width || 0) * TILE_SCALE };
+            if (name === 'key') keyMarkers.push(m);
+            markers[name] = m;
         }));
+        // The key level map calls its markers "playerspawn" and "door", while Stages 1 and 2 use
+        // "spawn" and "goal". These two lines make both naming styles work.
+        markers.spawn = markers.spawn || markers.playerspawn;
+        markers.goal = markers.goal || markers.door;
+        // Turns a marker into the [x, y] centre of the thing it describes
+        const center = m => (m.tile ? [m.x + m.w / 2, m.y - m.w / 2] : [m.x, m.y]);
+        const keySpots = keyMarkers.map(center);   // list of [x, y] spots where keys float
 
         const spawnX = markers.spawn ? markers.spawn.x : 150;
         const spawnGround = markers.spawn ? markers.spawn.y : groundYAt(spawnX);
@@ -277,7 +335,7 @@ export class Start extends Phaser.Scene {
 
         let goal;
         if (markers.goal) {
-            goal = { x: markers.goal.x, y: markers.goal.y - 85 };
+            goal = { x: markers.goal.x + (markers.goal.tile ? markers.goal.w / 2 : 0), y: markers.goal.y - 85 };
         } else {
             const end = surfaces.filter(s => s.tiles >= 3).sort((a, b) => b.x1 - a.x1)[0];
             goal = end ? { x: Math.max(end.x0 + 50, end.x1 - 90), y: end.y - 85 } : { x: map.widthInPixels * TILE_SCALE - 150, y: 400 };
@@ -303,6 +361,8 @@ export class Start extends Phaser.Scene {
             }
         });
         const nearChimney = ([x, y]) => Math.abs(x - goal.x) < 80 && Math.abs(y - goal.y) < 120;
+        // true if a gift would land on top of a key (used below so gifts never hide keys)
+        const nearKey = ([x, y]) => keySpots.some(([kx, ky]) => Math.hypot(x - kx, y - ky) < 50);
 
         let specialGift;
         if (this.level.specialGift) {
@@ -315,7 +375,9 @@ export class Start extends Phaser.Scene {
             worldW: map.widthInPixels * TILE_SCALE,
             spawn,
             goal,
-            giftSpots: giftSpots.filter(g => !nearChimney(g)),
+            giftSpots: giftSpots.filter(g => !nearChimney(g) && !nearKey(g)),
+            keySpots,                                                  // where the keys float
+            lockSpot: markers.lock ? center(markers.lock) : null,      // where the padlock block sits (if the map has one)
             specialGift,
             welcomeEnemies: this.level.welcomeEnemies || [],
             groundYAt,
@@ -385,6 +447,8 @@ export class Start extends Phaser.Scene {
         this.nearSky = this.add.tileSprite(0, 650, 1280, 400, 'skyNear').setOrigin(0, 1).setScrollFactor(0).setDepth(-37);
         this.fog = this.add.tileSprite(0, 400, 1280, 256, 'fog').setOrigin(0).setScrollFactor(0).setDepth(5);
         this.fog2 = this.add.tileSprite(0, 470, 1280, 256, 'fog').setOrigin(0).setScrollFactor(0).setDepth(6).setAlpha(0.8);
+        // Optional flat sky colour behind the map (only levels that set skyColor, like Stage 3)
+        if (this.level.skyColor !== undefined) this.add.rectangle(0, 0, 1280, 720, this.level.skyColor).setOrigin(0).setScrollFactor(0).setDepth(-35);
         this.add.image(0, 0, 'vignette').setOrigin(0).setScrollFactor(0).setDepth(90);
         this.glow = this.add.image(0, 0, 'glow').setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.4).setDepth(12);
         this.ash = this.add.particles(0, 0, 'puff', {
@@ -406,8 +470,15 @@ export class Start extends Phaser.Scene {
         this.totalCoins = regularCoinSpots.length + (specialGift && !this.weaponUnlocked ? 1 : 0) + this.giftsOnStart;
 
         // ---- end of level ----
-        this.goal = this.physics.add.staticSprite(this.geo.goal.x, this.geo.goal.y, 'goal');
-        this.add.text(this.geo.goal.x, this.geo.goal.y - 115, 'Chimney! \u2193', { fontFamily: GOTH, fontSize: '28px', fill: '#e2dcf0' }).setOrigin(0.5);
+        this.keysRequired = this.level.keysRequired || 0;   // 0 means "no keys needed" (Stages 1 and 2)
+        this.keysCollected = 0;
+        this.nextDoorHint = 0;                              // stops the "door is locked" message from spamming
+        if (this.keysRequired) {
+            this.buildLockedDoor();      // Stage 3: a locked door plus keys to find
+        } else {                         // Stages 1 and 2: the normal chimney
+            this.goal = this.physics.add.staticSprite(this.geo.goal.x, this.geo.goal.y, 'goal');
+            this.add.text(this.geo.goal.x, this.geo.goal.y - 115, 'Chimney! \u2193', { fontFamily: GOTH, fontSize: '28px', fill: '#e2dcf0' }).setOrigin(0.5);
+        }
 
         // ---- player ----
         this.player = this.physics.add.sprite(this.geo.spawn.x, this.geo.spawn.y, 'santa');
@@ -436,6 +507,8 @@ export class Start extends Phaser.Scene {
         // Israel: collecting the special gift triggers the weapon unlock flow.
         if (this.specialGift?.active) this.physics.add.overlap(this.player, this.specialGift, () => this.unlockWeapon());
         this.physics.add.overlap(this.player, this.goal, () => this.reachGoal());
+        // Stage 3 only: touching a key picks it up
+        if (this.keysRequired) this.physics.add.overlap(this.player, this.keyGroup, (p, k) => this.collectKey(k));
 
         // ---- bullets & enemies ----
         this.bullets = this.physics.add.group({ allowGravity: false });
@@ -475,6 +548,11 @@ export class Start extends Phaser.Scene {
         this.add.text(1260, 20, 'A/D or \u2190/\u2192 move   W / \u2191 jump   Space shoot', { fontFamily: GOTH, fontSize: '22px', fill: '#e2dcf0', stroke: '#000', strokeThickness: 4 })
             .setOrigin(1, 0).setScrollFactor(0).setDepth(100);
         this.updateHud();
+        // Stage 3 only: the "Keys: 0 / 3" text under the health bar
+        if (this.keysRequired) {
+            this.keysText = this.add.text(20, 138, '', hud).setScrollFactor(0).setDepth(100);
+            this.updateKeysText();
+        }
 
         // Mark whichever configured stage is currently the last one in the run.
         const isLastLevel = !LEVELS[this.stage + 1];
@@ -669,8 +747,86 @@ export class Start extends Phaser.Scene {
         this.scene.launch('WeaponUnlock');
     }
 
+    // ---------- key level: collect every key to open the door ----------
+    // Door, keys and lock are drawn from the packed tileset frames the map's own tile objects use
+    // (frame 27 = key, 28 = padlock block, 130 / 150 = door top / bottom).
+    buildLockedDoor() {
+        const { goal, keySpots, lockSpot } = this.geo;
+        const floorY = goal.y + 85;                       // goal.y is the door's centre; its base sits on the ground
+        const S = TILE_SCALE;
+
+        this.doorTop = this.add.image(goal.x, floorY - 2 * TILE_SIZE, 'tileFrames', 130).setOrigin(0.5, 0).setScale(S).setDepth(2);
+        this.doorBottom = this.add.image(goal.x, floorY - TILE_SIZE, 'tileFrames', 150).setOrigin(0.5, 0).setScale(S).setDepth(2);
+        this.doorGlow = this.add.image(goal.x, floorY - TILE_SIZE, 'glow').setBlendMode(Phaser.BlendModes.ADD).setAlpha(0).setDepth(1);
+
+        // invisible trigger the player touches to try the door
+        this.goal = this.add.zone(goal.x, floorY - TILE_SIZE, TILE_SIZE + 8, 2 * TILE_SIZE);
+        this.physics.add.existing(this.goal, true);
+
+        // the padlock block from the map: a solid block next to the door until the last key is found
+        if (lockSpot) {
+            this.lockImg = this.add.image(lockSpot[0], lockSpot[1], 'tileFrames', 28).setScale(S).setDepth(3);
+            this.lockBlock = this.add.zone(lockSpot[0], lockSpot[1], TILE_SIZE, TILE_SIZE);
+            this.solids.add(this.lockBlock);
+        }
+
+        this.doorLabel = this.add.text(goal.x + 16, floorY - 2 * TILE_SIZE - 12, '', { fontFamily: GOTH, fontSize: '26px', fill: '#e2dcf0', stroke: '#000', strokeThickness: 4 })
+            .setOrigin(1, 1).setDepth(3);
+
+        this.keyGroup = this.physics.add.staticGroup();
+        keySpots.forEach(([x, y]) => {
+            const k = this.keyGroup.create(x, y, 'tileFrames', 27).setScale(S).refreshBody().setDepth(4);
+            k.bob = this.tweens.add({ targets: k, y: y - 7, duration: 650 + Math.random() * 300, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+        });
+        this.updateKeysText();
+    }
+
+    updateKeysText() {
+        const left = this.keysRequired - this.keysCollected;
+        this.keysText?.setText(`Keys: ${this.keysCollected} / ${this.keysRequired}`);
+        this.doorLabel?.setText(left > 0 ? `Locked – ${left} key${left > 1 ? 's' : ''} to go` : 'Open! ↓');
+    }
+
+    flashMessage(text) {
+        const t = this.add.text(640, 230, text, { fontFamily: GOTH, fontSize: '34px', fill: '#f3dc7a', stroke: '#000', strokeThickness: 5 })
+            .setOrigin(0.5).setScrollFactor(0).setDepth(110);
+        this.tweens.add({ targets: t, y: 200, alpha: 0, delay: 1000, duration: 700, onComplete: () => t.destroy() });
+    }
+
+    collectKey(k) {
+        if (!k.active) return;
+        this.sparkle.explode(20, k.x, k.y);
+        sfx.collect(this);
+        k.bob?.stop();
+        k.destroy();
+        this.keysCollected++;
+        this.updateKeysText();
+        if (this.keysCollected >= this.keysRequired) this.unlockDoor();
+        else this.flashMessage(`Key ${this.keysCollected} of ${this.keysRequired}`);
+    }
+
+    unlockDoor() {
+        if (this.lockImg) {
+            this.sparkle.explode(30, this.lockImg.x, this.lockImg.y);
+            this.lockImg.destroy();
+            this.lockBlock.destroy();                    // frees the way to the door
+        }
+        [this.doorTop, this.doorBottom].forEach(d => d.setTint(0xfff0a8));
+        this.doorGlow.setAlpha(0.7);
+        this.tweens.add({ targets: this.doorGlow, alpha: 0.35, duration: 600, yoyo: true, repeat: -1 });
+        this.flashMessage('All keys found – the door is open!');
+    }
+
     reachGoal() {
         if (this.finished) return;
+        if (this.keysRequired && this.keysCollected < this.keysRequired) {
+            if (this.time.now > this.nextDoorHint) {
+                this.nextDoorHint = this.time.now + 1500;
+                const left = this.keysRequired - this.keysCollected;
+                this.flashMessage(`The door is locked – ${left} more key${left > 1 ? 's' : ''} needed`);
+            }
+            return;
+        }
         this.finished = true;
         this.player.body.setVelocity(0, 0);
         this.player.body.setAllowGravity(false);
@@ -815,7 +971,7 @@ export class Level2 extends Start {
     }
 }
 
-// Add a Stage 3 entry to LEVELS when its TMJ map is ready to enable this scene.
+// Stage 3 (the key level): settings live in LEVELS[3] above.
 export class Level3 extends Start {
     constructor() {
         super('Level3', 3);
