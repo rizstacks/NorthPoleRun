@@ -1,6 +1,5 @@
 import { sfx } from '../sfx.js';
 
-const GROUND_Y = 620;           // top of the ground
 const SPEED = 290;
 const JUMP_V = -620;
 const MAX_LIVES = 3;
@@ -18,48 +17,36 @@ const SHOOT_COOLDOWN = 220;
 const UNLOCKED_SHOOT_COOLDOWN = 90;
 const BULLET_SPEED = 720;
 
-// [startX, endX] gaps between ground segments are pits. [centerX, topY, width] platforms.
+const TILE_SCALE = 2;
+const TILE_SIZE = 18 * TILE_SCALE;
+const ONE_WAY_TILES = [3];
+const TILESET_INFO = {
+    name: 'tilemap', image: 'tilemap.png', imagewidth: 379, imageheight: 170,
+    tilewidth: 18, tileheight: 18, tilecount: 180, columns: 20, margin: 0, spacing: 1,
+};
+
 // Israel: stage-specific layouts and difficulty settings added for the two-stage game.
 const LEVELS = {
     1: {
         title: 'Stage 1: The Frozen Trail',
-        worldW: 4800,
+        tilemap: { key: 'level1', file: 'assets/level1.tmj' },
         speed: SPEED,
         jumpV: JUMP_V,
         maxEnemies: 16,
         spawnDelay: 1400,
         enemyMultiplier: 1,
-        groundSegments: [[0, 1000], [1200, 2200], [2400, 3400], [3600, 4800]],
-        platforms: [
-            [500, 500, 192], [760, 400, 160], [1100, 480, 160],
-            [1500, 500, 192], [1800, 400, 192], [2050, 500, 160], [2300, 480, 160],
-            [2700, 500, 192], [3000, 400, 192], [3300, 500, 160], [3500, 470, 160],
-            [3900, 500, 192], [4200, 400, 192],
-        ],
-        groundCoins: [300, 700, 1400, 1700, 2600, 3100, 3800, 4300],
-        goalX: 4650,
-        welcomeEnemies: [650, 760, 880, 1350],
+        welcomeEnemies: [820, 960, 1100, 1700, 2300],
     },
     2: {
-        title: 'Stage 2: The Icebound Pass',
-        worldW: 5400,
+        title: 'Stage 2: Israel Map',
+        tilemap: { key: 'israelMap', file: 'assets/israelMap.tmj' },
         speed: 305,
         jumpV: -650,
         maxEnemies: 23,
         spawnDelay: 960,
         enemyMultiplier: 1.2,
-        specialGift: [150, GROUND_Y - 36],
-        groundSegments: [[0, 850], [1050, 1850], [2050, 2900], [3100, 3950], [4150, 5400]],
-        platforms: [
-            [360, 500, 176], [610, 410, 160], [900, 490, 160],
-            [1250, 500, 176], [1510, 400, 160], [1800, 480, 160],
-            [2220, 500, 176], [2480, 390, 160], [2780, 480, 160],
-            [3270, 500, 176], [3530, 400, 160], [3850, 480, 160],
-            [4320, 500, 176], [4580, 390, 160], [4880, 480, 160], [5150, 410, 160],
-        ],
-        groundCoins: [220, 730, 1170, 1680, 2190, 2800, 3220, 3880, 4280, 5200],
-        goalX: 5260,
-        welcomeEnemies: [700, 820, 1300, 2200, 3300, 4700],
+        specialGift: true,
+        welcomeEnemies: [600, 850, 1250, 1900, 2700, 3200],
     },
 };
 
@@ -87,32 +74,20 @@ export class Start extends Phaser.Scene {
         this.load.spritesheet('ice', 'assets/ice.png', { frameWidth: 320, frameHeight: 320 });    // enemy, faces right
         this.load.spritesheet('ice2', 'assets/ice2.png', { frameWidth: 320, frameHeight: 320 });  // enemy, faces left
         this.load.audio('bgMusic', 'assets/Untitled.m4a');
+        const tm = LEVELS[this.stage].tilemap;
+        if (tm) {
+            this.load.tilemapTiledJSON(tm.key, tm.file);
+            this.load.image('tilemapTiles', 'assets/tilemap.png');
+        }
     }
 
-    // Arnav (from his ZIP, integrated by Israel): draws the game's reusable textures in code.
-    // ---------- generated textures (no extra art files needed) ----------
+    // Create reusable gameplay effect textures in code.
     makeTextures() {
         const g = this.make.graphics({ x: 0, y: 0, add: false });
         const tex = (key, w, h, draw) => {
             if (this.textures.exists(key)) return;
             g.clear(); draw(g); g.generateTexture(key, w, h);
         };
-        tex('ground', 64, 100, g => {
-            g.fillStyle(0x23232f).fillRect(0, 0, 64, 100);
-            g.fillStyle(0x15151d);                                   // stone brick mortar
-            for (let y = 20; y < 100; y += 20) g.fillRect(0, y, 64, 2);
-            g.fillRect(16, 20, 2, 20).fillRect(48, 40, 2, 20).fillRect(16, 60, 2, 20).fillRect(48, 80, 2, 20);
-            g.fillStyle(0x2f3b33).fillRect(0, 0, 64, 14);            // dead moss
-            g.fillStyle(0x566a5c).fillRect(0, 0, 64, 3);
-            g.fillStyle(0x1c2620).fillRect(6, 8, 6, 6).fillRect(30, 9, 8, 5).fillRect(50, 7, 5, 7);
-        });
-        tex('platform', 64, 24, g => {
-            g.fillStyle(0x1c1c28).fillRect(0, 0, 64, 24);
-            g.fillStyle(0x3a3a4d).fillRect(0, 3, 64, 17);
-            g.fillStyle(0x7a7a96).fillRect(0, 0, 64, 4);
-            g.fillStyle(0x15151d).fillRect(0, 12, 64, 2).fillRect(30, 3, 2, 9);
-            g.fillStyle(0x8b8ba6).fillRect(4, 16, 3, 3).fillRect(57, 16, 3, 3);   // iron studs
-        });
         tex('gift', 32, 32, g => {
             g.fillStyle(0x7b1020).fillRect(2, 8, 28, 22);
             g.fillStyle(0x4f0a15).fillRect(2, 8, 28, 5);
@@ -209,6 +184,144 @@ export class Start extends Phaser.Scene {
             c.fillStyle = gr; c.fillRect(0, 0, 320, 320);
         });
     }
+    buildTiledLevel() {
+        const key = this.level.tilemap.key;
+
+        const raw = this.cache.tilemap.get(key).data;
+        raw.tilesets = raw.tilesets.map(ts => (ts.source ? { ...TILESET_INFO, firstgid: ts.firstgid } : ts));
+
+        const map = this.make.tilemap({ key });
+        const tileset = map.addTilesetImage(TILESET_INFO.name, 'tilemapTiles', TILESET_INFO.tilewidth, TILESET_INFO.tileheight, TILESET_INFO.margin, TILESET_INFO.spacing);
+        const W = map.width, H = map.height;
+        const offsetY = 720 - H * TILE_SIZE;
+
+        const grid = Array.from({ length: H }, () => new Array(W).fill(0));
+        map.layers.forEach((layerData, i) => {
+            map.createLayer(i, tileset, 0, offsetY).setScale(TILE_SCALE).setDepth(0);
+            if (/^(deco|bg|back)/i.test(layerData.name)) return;
+            layerData.data.forEach((row, r) => row.forEach((t, c) => { if (t.index > 0) grid[r][c] = t.index; }));
+        });
+
+        const isOneWay = v => ONE_WAY_TILES.includes(v);
+        const isSolid = v => v > 0 && !isOneWay(v);
+        const cell = (c, r) => (r >= 0 && r < H && c >= 0 && c < W ? grid[r][c] : 0);
+        const colAt = x => Math.floor(x / TILE_SIZE);
+        const rowAt = y => Math.floor((y - offsetY) / TILE_SIZE);
+        const topOf = r => offsetY + r * TILE_SIZE;
+
+        const addBox = (group, c0, r0, c1, r1) => {
+            const w = (c1 - c0 + 1) * TILE_SIZE, h = (r1 - r0 + 1) * TILE_SIZE;
+            const box = this.add.zone(c0 * TILE_SIZE + w / 2, topOf(r0) + h / 2, w, h);
+            group.add(box);
+            return box;
+        };
+        const used = grid.map(row => row.map(() => false));
+        for (let r = 0; r < H; r++) {
+            for (let c = 0; c < W; c++) {
+                if (!isSolid(grid[r][c]) || used[r][c]) continue;
+                let c1 = c;
+                while (c1 + 1 < W && isSolid(grid[r][c1 + 1]) && !used[r][c1 + 1]) c1++;
+                const rowFree = rr => { for (let k = c; k <= c1; k++) if (!isSolid(grid[rr][k]) || used[rr][k]) return false; return true; };
+                let r1 = r;
+                while (r1 + 1 < H && rowFree(r1 + 1)) r1++;
+                for (let rr = r; rr <= r1; rr++) for (let k = c; k <= c1; k++) used[rr][k] = true;
+                addBox(this.solids, c, r, c1, r1);
+            }
+        }
+        for (let r = 0; r < H; r++) {
+            for (let c = 0; c < W; c++) {
+                if (!isOneWay(grid[r][c])) continue;
+                let c1 = c;
+                while (c1 + 1 < W && isOneWay(grid[r][c1 + 1])) c1++;
+                const box = addBox(this.oneWays, c, r, c1, r);
+                box.body.checkCollision.down = false;
+                box.body.checkCollision.left = false;
+                box.body.checkCollision.right = false;
+                c = c1;
+            }
+        }
+
+        const groundRow = [];
+        for (let c = 0; c < W; c++) {
+            let r = H - 1;
+            while (r >= 0 && !isSolid(grid[r][c])) r--;
+            if (r < 0) { groundRow.push(null); continue; }
+            while (r - 1 >= 0 && isSolid(grid[r - 1][c])) r--;
+            groundRow.push(r);
+        }
+        const groundYAt = x => {
+            const c = colAt(x);
+            return c >= 0 && c < W && groundRow[c] !== null ? topOf(groundRow[c]) : null;
+        };
+
+        const surfaces = [];
+        for (let r = 0; r < H; r++) {
+            for (let c = 0; c < W; c++) {
+                if (grid[r][c] === 0 || cell(c, r - 1) !== 0) continue;
+                const oneWay = isOneWay(grid[r][c]);
+                let c1 = c;
+                while (c1 + 1 < W && grid[r][c1 + 1] !== 0 && cell(c1 + 1, r - 1) === 0 && isOneWay(grid[r][c1 + 1]) === oneWay) c1++;
+                surfaces.push({ oneWay, y: topOf(r), x0: c * TILE_SIZE, x1: (c1 + 1) * TILE_SIZE, tiles: c1 - c + 1 });
+                c = c1;
+            }
+        }
+
+        const markers = {};
+        (map.objects || []).forEach(layer => layer.objects.forEach(o => {
+            if (o.name) markers[o.name.toLowerCase()] = { x: o.x * TILE_SCALE, y: offsetY + o.y * TILE_SCALE };
+        }));
+
+        const spawnX = markers.spawn ? markers.spawn.x : 150;
+        const spawnGround = markers.spawn ? markers.spawn.y : groundYAt(spawnX);
+        const spawn = { x: spawnX, y: (spawnGround ?? 450) - 100 };
+
+        let goal;
+        if (markers.goal) {
+            goal = { x: markers.goal.x, y: markers.goal.y - 85 };
+        } else {
+            const end = surfaces.filter(s => s.tiles >= 3).sort((a, b) => b.x1 - a.x1)[0];
+            goal = end ? { x: Math.max(end.x0 + 50, end.x1 - 90), y: end.y - 85 } : { x: map.widthInPixels * TILE_SCALE - 150, y: 400 };
+        }
+
+        const giftFree = (x, y) => [-16, 16].every(dx => [-16, 16].every(dy => cell(colAt(x + dx), rowAt(y + dy)) === 0));
+        const giftSpots = [];
+        const placeGift = (x, y, minX, maxX, shifts) => {
+            for (const s of shifts) {
+                if (x + s >= minX && x + s <= maxX && giftFree(x + s, y)) { giftSpots.push([x + s, y]); return; }
+            }
+        };
+        surfaces.forEach(s => {
+            const mid = (s.x0 + s.x1) / 2;
+            if (s.oneWay) {
+                if (s.tiles >= 2) { placeGift(mid - 24, s.y - 34, s.x0, s.x1, [0]); placeGift(mid + 24, s.y - 34, s.x0, s.x1, [0]); }
+                else placeGift(mid, s.y - 34, s.x0, s.x1, [0]);
+            } else if (s.tiles >= 4) {
+                const n = Math.max(1, Math.round(s.tiles / 12));
+                for (let i = 0; i < n; i++) {
+                    placeGift(s.x0 + (s.x1 - s.x0) * (i + 0.5) / n, s.y - 36, s.x0 + 16, s.x1 - 16, [0, TILE_SIZE, -TILE_SIZE, 2 * TILE_SIZE, -2 * TILE_SIZE]);
+                }
+            }
+        });
+        const nearChimney = ([x, y]) => Math.abs(x - goal.x) < 80 && Math.abs(y - goal.y) < 120;
+
+        let specialGift;
+        if (this.level.specialGift) {
+            specialGift = markers.specialgift
+                ? [markers.specialgift.x, markers.specialgift.y]
+                : [spawn.x, (groundYAt(spawn.x) ?? spawn.y + 100) - 36];
+        }
+
+        return {
+            worldW: map.widthInPixels * TILE_SCALE,
+            spawn,
+            goal,
+            giftSpots: giftSpots.filter(g => !nearChimney(g)),
+            specialGift,
+            welcomeEnemies: this.level.welcomeEnemies || [],
+            groundYAt,
+            solidAt: (x, y) => isSolid(cell(colAt(x), rowAt(y))),
+        };
+    }
 
     create() {
         // Israel: initialize the selected stage and carry over its starting progress.
@@ -231,7 +344,6 @@ export class Start extends Phaser.Scene {
         this.lastShot = 0;
         this.hurtUntil = 0;
         this.invulnUntil = 0;
-        this.safe = { x: 150, y: GROUND_Y - 100 };
 
         // Israel: guard optional music loading and stop it cleanly when this scene shuts down.
         if (this.cache.audio.exists('bgMusic')) {
@@ -254,10 +366,16 @@ export class Start extends Phaser.Scene {
             });
         }
 
+        // ---- ground & platforms ----
+        this.solids = this.physics.add.staticGroup();       // ground: solid from every side
+        this.oneWays = this.physics.add.staticGroup();      // ice platforms: jump up through them, land on top
+        this.geo = this.buildTiledLevel();
+        this.safe = { ...this.geo.spawn };
+
         // ---- world / camera ----
-        this.physics.world.setBounds(0, 0, this.level.worldW, 720);
+        this.physics.world.setBounds(0, 0, this.geo.worldW, 720);
         this.physics.world.setBoundsCollision(true, true, false, false); // open bottom = pits
-        this.cameras.main.setBounds(0, 0, this.level.worldW, 720);
+        this.cameras.main.setBounds(0, 0, this.geo.worldW, 720);
         this.cameras.main.fadeIn(500);
 
         // parallax background (fixed to the camera, scrolled slower than the world)
@@ -275,28 +393,11 @@ export class Start extends Phaser.Scene {
             scale: { min: 0.25, max: 0.7 }, alpha: { start: 0.55, end: 0 }, tint: 0xb5b0c4,
         }).setScrollFactor(0).setDepth(55);
 
-        // ---- ground & platforms ----
-        this.solids = this.physics.add.staticGroup();       // ground: solid from every side
-        this.oneWays = this.physics.add.staticGroup();      // ice platforms: jump up through them, land on top
-        this.level.groundSegments.forEach(([a, b]) => {
-            const t = this.add.tileSprite((a + b) / 2, GROUND_Y + 50, b - a, 100, 'ground');
-            this.solids.add(t);
-        });
-        this.level.platforms.forEach(([x, y, w]) => {
-            const t = this.add.tileSprite(x, y + 12, w, 24, 'platform');
-            this.oneWays.add(t);
-            t.body.checkCollision.down = false;
-            t.body.checkCollision.left = false;
-            t.body.checkCollision.right = false;
-        });
-
         // ---- collectibles ----
         this.coins = this.physics.add.staticGroup();
-        const coinSpots = [];
-        this.level.platforms.forEach(([x, y]) => { coinSpots.push([x - 24, y - 34], [x + 24, y - 34]); });
-        this.level.groundCoins.forEach(x => coinSpots.push([x, GROUND_Y - 36]));
+        const coinSpots = this.geo.giftSpots;
         // Israel: place the special Stage 2 gift separately so it can unlock the weapon.
-        const specialGift = this.level.specialGift;
+        const specialGift = this.geo.specialGift;
         const regularCoinSpots = coinSpots.filter(([x, y]) => !specialGift || Math.hypot(x - specialGift[0], y - specialGift[1]) > 44);
         regularCoinSpots.forEach(([x, y]) => {
             const c = this.coins.create(x, y, 'gift');
@@ -305,11 +406,11 @@ export class Start extends Phaser.Scene {
         this.totalCoins = regularCoinSpots.length + (specialGift && !this.weaponUnlocked ? 1 : 0) + this.giftsOnStart;
 
         // ---- end of level ----
-        this.goal = this.physics.add.staticSprite(this.level.goalX, GROUND_Y - 85, 'goal');
-        this.add.text(this.level.goalX, GROUND_Y - 200, 'Chimney! \u2193', { fontFamily: GOTH, fontSize: '28px', fill: '#e2dcf0' }).setOrigin(0.5);
+        this.goal = this.physics.add.staticSprite(this.geo.goal.x, this.geo.goal.y, 'goal');
+        this.add.text(this.geo.goal.x, this.geo.goal.y - 115, 'Chimney! \u2193', { fontFamily: GOTH, fontSize: '28px', fill: '#e2dcf0' }).setOrigin(0.5);
 
         // ---- player ----
-        this.player = this.physics.add.sprite(150, GROUND_Y - 100, 'santa');
+        this.player = this.physics.add.sprite(this.geo.spawn.x, this.geo.spawn.y, 'santa');
         this.player.setScale(0.3);
         this.player.body.setSize(130, 290).setOffset(95, 20);   // tight hitbox inside the 320px frame
         this.player.setCollideWorldBounds(true);
@@ -347,7 +448,7 @@ export class Start extends Phaser.Scene {
         this.physics.add.overlap(this.player, this.enemies, (p, e) => this.hurtSanta(e));
         this.hpBars = this.add.graphics().setDepth(50);
 
-        this.level.welcomeEnemies.forEach(x => this.spawnEnemy(x));
+        this.geo.welcomeEnemies.forEach(x => this.spawnEnemy(x));
         this.time.addEvent({ delay: this.level.spawnDelay, loop: true, callback: () => this.spawnEnemy() });
 
         // camera follows with smoothing; look-ahead offset is updated in update()
@@ -375,10 +476,15 @@ export class Start extends Phaser.Scene {
             .setOrigin(1, 0).setScrollFactor(0).setDepth(100);
         this.updateHud();
 
-        // Israel: show the stage name briefly when each stage begins.
-        this.stageTitle = this.add.text(640, 150, this.level.title, { fontFamily: GOTH, fontSize: '38px', fill: '#e2dcf0', stroke: '#000', strokeThickness: 5 })
-            .setOrigin(0.5).setScrollFactor(0).setDepth(100).setAlpha(0.95);
-        this.time.delayedCall(2200, () => this.tweens.add({ targets: this.stageTitle, alpha: 0, duration: 700 }));
+        // Mark whichever configured stage is currently the last one in the run.
+        const isLastLevel = !LEVELS[this.stage + 1];
+        const card = this.add.container(640, 150).setScrollFactor(0).setDepth(100).setAlpha(0.95);
+        card.add(this.add.rectangle(0, 0, 520, isLastLevel ? 112 : 72, 0x070610, 0.82).setStrokeStyle(2, 0xc9a227));
+        if (isLastLevel) {
+            card.add(this.add.text(0, -25, 'LAST LEVEL', { fontFamily: GOTH, fontSize: '24px', fill: '#c9a227', stroke: '#000', strokeThickness: 4 }).setOrigin(0.5));
+        }
+        card.add(this.add.text(0, isLastLevel ? 17 : 0, this.level.title, { fontFamily: GOTH, fontSize: '38px', fill: '#e2dcf0', stroke: '#000', strokeThickness: 5 }).setOrigin(0.5));
+        this.time.delayedCall(2200, () => this.tweens.add({ targets: card, alpha: 0, duration: 700 }));
 
         // ---- input ----
         const K = Phaser.Input.Keyboard.KeyCodes;
@@ -452,18 +558,20 @@ export class Start extends Phaser.Scene {
     spawnEnemy(forcedX) {
         if (this.finished || this.dying || this.enemies.countActive() >= this.level.maxEnemies) return;
         const cam = this.cameras.main;
-        const inSegment = x => this.level.groundSegments.some(([a, b]) => x > a + 40 && x < b - 40);
+        const inSegment = x => this.geo.groundYAt(x - 40) !== null && this.geo.groundYAt(x + 40) !== null;
         let x = forcedX;
         if (x === undefined) {
             const right = Math.random() < 0.7;
-            const tries = [right, !right].map(r => Phaser.Math.Clamp(r ? cam.scrollX + 1340 : cam.scrollX - 60, 50, this.level.worldW - 150));
+            const tries = [right, !right].map(r => Phaser.Math.Clamp(r ? cam.scrollX + 1340 : cam.scrollX - 60, 50, this.geo.worldW - 150));
             x = tries.find(inSegment);
             if (x === undefined) return;
         }
         const r = Math.random();
         const type = r < 0.6 ? 'agent' : r < 0.9 ? 'auditor' : 'collector';
         const st = ENEMY_TYPES[type];
-        const e = this.enemies.create(x, GROUND_Y - 100, 'ice', 0);
+        const groundY = this.geo.groundYAt(x);
+        if (groundY === null || this.geo.solidAt?.(x, groundY - 100)) return;
+        const e = this.enemies.create(x, groundY - 100, 'ice', 0);
         e.setScale(st.scale).setDepth(8).setTint(st.tint);
         e.body.setSize(150, 280).setOffset(85, 30);   // tight hitbox inside the 320px frame
         e.baseTint = st.tint;
@@ -491,9 +599,10 @@ export class Start extends Phaser.Scene {
             const onSurface = b.blocked.down || b.touching.down;
 
             // don't stroll off a pit edge while standing on the ground
-            if (onSurface && dir && Math.abs(b.bottom - GROUND_Y) < 4) {
+            const groundHere = this.geo.groundYAt(e.x);
+            if (onSurface && dir && groundHere !== null && Math.abs(b.bottom - groundHere) < 4) {
                 const px = e.x + dir * (b.halfWidth + 14);
-                if (!this.level.groundSegments.some(([a, z]) => px > a && px < z)) dir = 0;
+                if (this.geo.groundYAt(px) === null) dir = 0;
             }
             if (time > e.stunUntil) b.setVelocityX(dir * e.speed);
             if (dir) e.facing = dir;
@@ -567,10 +676,11 @@ export class Start extends Phaser.Scene {
         this.player.body.setAllowGravity(false);
         this.sparkle.explode(40, this.goal.x, this.goal.y - 70);
         this.cameras.main.fadeOut(700);
-        // Israel: pass progress into Stage 2, then show the win screen after Stage 2.
+        // Carry progress forward when another stage has been configured.
         this.time.delayedCall(750, () => {
-            if (this.stage === 1) {
-                this.scene.start('Level2', { lives: this.lives, gifts: this.coinsCollected });
+            const nextStage = this.stage + 1;
+            if (LEVELS[nextStage]) {
+                this.scene.start(`Level${nextStage}`, { lives: this.lives, gifts: this.coinsCollected, weaponUnlocked: this.weaponUnlocked });
             } else {
                 this.scene.start('Win', { coins: this.coinsCollected, total: this.totalCoins });
             }
@@ -638,8 +748,9 @@ export class Start extends Phaser.Scene {
         // remember a safe respawn point: standing well inside a ground segment
         if (grounded) {
             this.lastGrounded = time;
-            const seg = this.level.groundSegments.find(([a, b]) => p.x > a + 80 && p.x < b - 80);
-            if (seg && body.bottom >= GROUND_Y - 2) this.safe = { x: p.x, y: GROUND_Y - 100 };
+            const gy = this.geo.groundYAt(p.x);
+            const wellInside = gy !== null && this.geo.groundYAt(p.x - 80) !== null && this.geo.groundYAt(p.x + 80) !== null;
+            if (wellInside && body.bottom >= gy - 2) this.safe = { x: p.x, y: gy - 100 };
         }
 
         // jump: buffer + coyote time + variable height
@@ -701,5 +812,12 @@ export class Level2 extends Start {
     // Israel: reuse Start's gameplay code with Stage 2 settings and its own scene key.
     constructor() {
         super('Level2', 2);
+    }
+}
+
+// Add a Stage 3 entry to LEVELS when its TMJ map is ready to enable this scene.
+export class Level3 extends Start {
+    constructor() {
+        super('Level3', 3);
     }
 }

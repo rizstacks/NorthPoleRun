@@ -23,7 +23,7 @@ The camera smoothly follows Santa through each level and looks ahead in the dire
 
 **Stage 1: The Frozen Trail** starts the game automatically. Cross gaps, use the raised one-way platforms, collect gifts, and fight the enemy waves. Reach the chimney to continue to Stage 2.
 
-**Stage 2: The Icebound Pass** has a longer route, more gaps and platforms, and tougher, more frequent enemies. Its unique mechanic is a special gift at the start of the stage. Collect it to pause the game and unlock the Triple Blaster. After resuming, holding Space fires a faster spread of three bolts; each bolt deals the blaster's normal damage.
+**Stage 2: Israel Map** uses `assets/israelMap.tmj`. Its special gift appears near the start of the stage. Collect it to pause the game and unlock the Triple Blaster. After resuming, holding Space fires a faster spread of three bolts; each bolt deals the blaster's normal damage.
 
 ## Selecting a level
 
